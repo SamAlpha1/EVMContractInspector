@@ -20,16 +20,37 @@ MINIMAL_PROXY_SUFFIX = "5af43d82803e903d91602b57fd5bf3"
 def rpc_call(url: str, method: str, params: list[Any], timeout: float) -> Any:
     payload = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
     req = request.Request(url, data=payload, headers={"Content-Type": "application/json", "User-Agent": "EVMContractInspector/1.0"})
+    if timeout <= 0:
+        raise ValueError("timeout must be greater than zero")
     with request.urlopen(req, timeout=timeout) as resp:
         body = json.loads(resp.read().decode())
-    if "error" in body:
-        raise RuntimeError(body["error"])
-    return body.get("result")
+    if not isinstance(body, dict) or body.get("jsonrpc") != "2.0" or body.get("id") != 1:
+        raise RuntimeError("Invalid JSON-RPC response envelope")
+    if body.get("error") is not None:
+        raise RuntimeError(f"JSON-RPC error: {body['error']}")
+    if "result" not in body:
+        raise RuntimeError("JSON-RPC response is missing result")
+    return body["result"]
+
+
+def decode_bytecode(value: str) -> bytes:
+    """Decode RPC bytecode while rejecting malformed hexadecimal data."""
+    if not isinstance(value, str) or not value.startswith("0x"):
+        raise ValueError("eth_getCode must return a 0x-prefixed hex string")
+    raw = value[2:]
+    if len(raw) % 2:
+        raise ValueError("eth_getCode returned odd-length bytecode")
+    try:
+        return bytes.fromhex(raw)
+    except ValueError as exc:
+        raise ValueError("eth_getCode returned non-hexadecimal bytecode") from exc
 
 
 def storage_address(value: str | None) -> str | None:
-    if not value or value in ("0x", "0x0"):
+    if value in (None, "0x", "0x0"):
         return None
+    if not isinstance(value, str) or not re.fullmatch(r"0x[0-9a-fA-F]{1,64}", value):
+        raise ValueError("storage slot must be a 0x-prefixed value of at most 32 bytes")
     raw = value[2:].rjust(64, "0")
     address = raw[-40:]
     if int(address, 16) == 0:
@@ -66,11 +87,13 @@ def main() -> int:
     if not ADDRESS_RE.fullmatch(args.address):
         raise SystemExit("Invalid EVM address. Expected 0x followed by 40 hex characters.")
 
-    code = rpc_call(args.rpc, "eth_getCode", [args.address, "latest"], args.timeout) or "0x"
+    if args.timeout <= 0:
+        raise SystemExit("--timeout must be greater than zero.")
+    code = rpc_call(args.rpc, "eth_getCode", [args.address, "latest"], args.timeout)
+    code_bytes = decode_bytecode(code)
     block_number = int(rpc_call(args.rpc, "eth_blockNumber", [], args.timeout), 16)
     chain_id = int(rpc_call(args.rpc, "eth_chainId", [], args.timeout), 16)
-    has_code = code not in ("0x", "0x0", "")
-    code_bytes = bytes.fromhex(code[2:]) if has_code else b""
+    has_code = bool(code_bytes)
 
     impl_storage = None
     if has_code:
