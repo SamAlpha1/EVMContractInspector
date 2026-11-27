@@ -42,6 +42,10 @@ export RPC_URL="https://ethereum-rpc.publicnode.com"
 python inspect_contract.py --address 0xCONTRACT_ADDRESS
 ```
 
+## Validation
+
+The RPC client validates JSON-RPC response envelopes and rejects malformed bytecode or storage-slot data instead of treating malformed responses as valid inspection results. The test suite runs on Python 3.11, 3.12, and 3.13.
+
 ## Important
 
 Proxy detection is heuristic and read-only. A positive result indicates a common proxy pattern or populated implementation slot; it is not a full security audit.
