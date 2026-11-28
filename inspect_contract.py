@@ -118,6 +118,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--rpc", default=os.getenv("RPC_URL"), help="EVM JSON-RPC URL or set RPC_URL.")
     parser.add_argument("--address", required=True, help="EVM address to inspect.")
     parser.add_argument("--timeout", type=float, default=10.0)
+    parser.add_argument("--expected-code-sha256", help="Require the runtime bytecode SHA-256 to match this 64-character hex digest.")
     parser.add_argument("--json", action="store_true")
     return parser.parse_args()
 
@@ -131,6 +132,9 @@ def main() -> int:
 
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         raise SystemExit("--timeout must be a finite number greater than zero.")
+    expected_hash = getattr(args, "expected_code_sha256", None)
+    if expected_hash is not None and re.fullmatch(r"[0-9a-fA-F]{64}", expected_hash) is None:
+        raise SystemExit("--expected-code-sha256 must be exactly 64 hexadecimal characters.")
     code = rpc_call(args.rpc, "eth_getCode", [args.address, "latest"], args.timeout)
     code_bytes = decode_bytecode(code)
     block_number = parse_quantity(rpc_call(args.rpc, "eth_blockNumber", [], args.timeout), "eth_blockNumber")
@@ -144,6 +148,8 @@ def main() -> int:
         )
 
     minimal_target = detect_minimal_proxy(code) if has_code else None
+    actual_hash = hashlib.sha256(code_bytes).hexdigest() if has_code else None
+    hash_matches = None if expected_hash is None else actual_hash == expected_hash.lower()
     report = {
         "address": args.address,
         "chain_id": chain_id,
@@ -151,7 +157,9 @@ def main() -> int:
         "has_code": has_code,
         "address_type": "contract" if has_code else "eoa_or_empty",
         "bytecode_bytes": len(code_bytes),
-        "bytecode_sha256": hashlib.sha256(code_bytes).hexdigest() if has_code else None,
+        "bytecode_sha256": actual_hash,
+        "expected_bytecode_sha256": expected_hash.lower() if expected_hash else None,
+        "bytecode_hash_match": hash_matches,
         "eip1967_implementation": impl_storage,
         "eip1167_minimal_proxy_target": minimal_target,
         "proxy_hint": bool(impl_storage or minimal_target),
@@ -162,7 +170,7 @@ def main() -> int:
     else:
         for key, value in report.items():
             print(f"{key}: {value}")
-    return 0
+    return 5 if hash_matches is False else 0
 
 
 if __name__ == "__main__":
