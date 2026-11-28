@@ -52,6 +52,23 @@ class BytecodeTests(unittest.TestCase):
         code = "0x" + inspect_contract.MINIMAL_PROXY_PREFIX + target + inspect_contract.MINIMAL_PROXY_SUFFIX
         self.assertEqual(inspect_contract.detect_minimal_proxy(code), "0x" + target)
 
+    def test_rpc_call_rejects_oversized_response(self):
+        from unittest.mock import MagicMock, patch
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = b"x" * (inspect_contract.MAX_RESPONSE_BYTES + 1)
+        with patch.object(inspect_contract.request, "urlopen", return_value=response):
+            with self.assertRaisesRegex(RuntimeError, "1 MiB safety limit"):
+                inspect_contract.rpc_call("https://rpc.invalid", "eth_chainId", [], 2)
+
+    def test_rpc_call_reports_invalid_json_or_encoding(self):
+        from unittest.mock import MagicMock, patch
+        for raw in (b"not-json", b"\\xff"):
+            response = MagicMock()
+            response.__enter__.return_value.read.return_value = raw
+            with patch.object(inspect_contract.request, "urlopen", return_value=response):
+                with self.subTest(raw=raw), self.assertRaisesRegex(RuntimeError, "invalid JSON"):
+                    inspect_contract.rpc_call("https://rpc.invalid", "eth_chainId", [], 2)
+
     def test_rpc_call_rejects_invalid_envelope(self):
         response = unittest.mock.MagicMock()
         response.__enter__.return_value.read.return_value = json.dumps(
