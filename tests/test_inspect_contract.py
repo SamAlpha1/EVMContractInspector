@@ -15,6 +15,15 @@ class BytecodeTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 inspect_contract.decode_bytecode(value)
 
+    def test_parse_quantity_accepts_valid_rpc_quantities(self):
+        self.assertEqual(inspect_contract.parse_quantity("0x0", "block"), 0)
+        self.assertEqual(inspect_contract.parse_quantity("0x10", "block"), 16)
+
+    def test_parse_quantity_rejects_malformed_rpc_quantities(self):
+        for value in (None, 16, "0x", "0x00", "10", "0xgg"):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "quantity"):
+                inspect_contract.parse_quantity(value, "block")
+
     def test_storage_address_extracts_low_20_bytes(self):
         target = "12" * 20
         self.assertEqual(inspect_contract.storage_address("0x" + "00" * 12 + target), "0x" + target)
