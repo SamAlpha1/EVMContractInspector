@@ -57,3 +57,32 @@ class BytecodeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_rpc_call_rejects_nonfinite_and_boolean_timeouts(self):
+        for timeout in (float("nan"), float("inf"), True):
+            with self.subTest(timeout=timeout), self.assertRaisesRegex(ValueError, "timeout"):
+                inspect_contract.rpc_call("https://rpc.invalid", "eth_chainId", [], timeout)
+
+    def test_rpc_call_rejects_non_http_or_credential_bearing_urls(self):
+        for url in ("file:///tmp/rpc", "https://user:secret@rpc.invalid"):
+            with self.subTest(url=url), self.assertRaisesRegex(ValueError, "RPC URL"):
+                inspect_contract.rpc_call(url, "eth_chainId", [], 2)
+
+    def test_rpc_call_rejects_boolean_response_id(self):
+        response = unittest.mock.MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(
+            {"jsonrpc": "2.0", "id": True, "result": "0x1"}
+        ).encode()
+        with patch.object(inspect_contract.request, "urlopen", return_value=response):
+            with self.assertRaisesRegex(RuntimeError, "envelope"):
+                inspect_contract.rpc_call("https://rpc.invalid", "eth_chainId", [], 2)
+
+    def test_rpc_call_rejects_malformed_error_object(self):
+        response = unittest.mock.MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(
+            {"jsonrpc": "2.0", "id": 1, "error": "bad"}
+        ).encode()
+        with patch.object(inspect_contract.request, "urlopen", return_value=response):
+            with self.assertRaisesRegex(RuntimeError, "error object"):
+                inspect_contract.rpc_call("https://rpc.invalid", "eth_chainId", [], 2)
