@@ -62,6 +62,13 @@ def decode_bytecode(value: str) -> bytes:
         raise ValueError("eth_getCode returned non-hexadecimal bytecode") from exc
 
 
+def parse_quantity(value: Any, field: str) -> int:
+    """Parse a JSON-RPC QUANTITY without accepting malformed or non-string data."""
+    if not isinstance(value, str) or re.fullmatch(r"0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)", value) is None:
+        raise ValueError(f"{field} must be a valid 0x-prefixed JSON-RPC quantity")
+    return int(value[2:], 16)
+
+
 def storage_address(value: str | None) -> str | None:
     if value in (None, "0x", "0x0"):
         return None
@@ -107,8 +114,8 @@ def main() -> int:
         raise SystemExit("--timeout must be greater than zero.")
     code = rpc_call(args.rpc, "eth_getCode", [args.address, "latest"], args.timeout)
     code_bytes = decode_bytecode(code)
-    block_number = int(rpc_call(args.rpc, "eth_blockNumber", [], args.timeout), 16)
-    chain_id = int(rpc_call(args.rpc, "eth_chainId", [], args.timeout), 16)
+    block_number = parse_quantity(rpc_call(args.rpc, "eth_blockNumber", [], args.timeout), "eth_blockNumber")
+    chain_id = parse_quantity(rpc_call(args.rpc, "eth_chainId", [], args.timeout), "eth_chainId")
     has_code = bool(code_bytes)
 
     impl_storage = None
