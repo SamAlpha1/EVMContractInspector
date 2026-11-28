@@ -12,6 +12,8 @@ import re
 from typing import Any
 from urllib import parse, request
 
+MAX_RESPONSE_BYTES = 1_048_576
+
 ADDRESS_RE = re.compile(r"^0x[a-fA-F0-9]{40}$")
 EIP1967_IMPLEMENTATION_SLOT = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc"
 MINIMAL_PROXY_PREFIX = "363d3d373d3d3d363d73"
@@ -31,7 +33,13 @@ def rpc_call(url: str, method: str, params: list[Any], timeout: float) -> Any:
     payload = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
     req = request.Request(url, data=payload, headers={"Content-Type": "application/json", "User-Agent": "EVMContractInspector/1.0"})
     with request.urlopen(req, timeout=timeout) as resp:
-        body = json.loads(resp.read().decode())
+        raw = resp.read(MAX_RESPONSE_BYTES + 1)
+    if len(raw) > MAX_RESPONSE_BYTES:
+        raise RuntimeError("RPC response exceeds the 1 MiB safety limit")
+    try:
+        body = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("RPC endpoint returned invalid JSON") from exc
     if (
         not isinstance(body, dict)
         or body.get("jsonrpc") != "2.0"
