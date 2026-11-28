@@ -11,9 +11,20 @@ class BytecodeTests(unittest.TestCase):
         self.assertEqual(inspect_contract.decode_bytecode("0x60016000"), bytes.fromhex("60016000"))
 
     def test_decode_rejects_malformed_hex(self):
-        for value in ("6001", "0x0", "0xzz"):
+        for value in ("6001", "0x0", "0xzz", "0x60 01"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 inspect_contract.decode_bytecode(value)
+
+    def test_main_rejects_nonfinite_timeout_before_rpc(self):
+        from argparse import Namespace
+        for timeout in (float("nan"), float("inf"), 0):
+            args = Namespace(rpc="https://rpc.invalid", address="0x" + "1" * 40,
+                             timeout=timeout, json=True)
+            with self.subTest(timeout=timeout), patch.object(
+                inspect_contract, "parse_args", return_value=args
+            ):
+                with self.assertRaisesRegex(SystemExit, "finite number"):
+                    inspect_contract.main()
 
     def test_parse_quantity_accepts_valid_rpc_quantities(self):
         self.assertEqual(inspect_contract.parse_quantity("0x0", "block"), 0)
