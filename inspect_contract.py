@@ -6,10 +6,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 from typing import Any
-from urllib import request
+from urllib import parse, request
 
 ADDRESS_RE = re.compile(r"^0x[a-fA-F0-9]{40}$")
 EIP1967_IMPLEMENTATION_SLOT = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc"
@@ -18,16 +19,31 @@ MINIMAL_PROXY_SUFFIX = "5af43d82803e903d91602b57fd5bf3"
 
 
 def rpc_call(url: str, method: str, params: list[Any], timeout: float) -> Any:
+    parsed_url = parse.urlsplit(url)
+    if parsed_url.scheme not in {"http", "https"} or not parsed_url.hostname:
+        raise ValueError("RPC URL must be an absolute HTTP(S) URL with a hostname")
+    if parsed_url.username is not None or parsed_url.password is not None:
+        raise ValueError("RPC URL must not embed credentials; use a provider URL without userinfo")
+    if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("timeout must be a finite number greater than zero")
+    if not isinstance(method, str) or not method or not isinstance(params, list):
+        raise ValueError("JSON-RPC method and params are invalid")
     payload = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
     req = request.Request(url, data=payload, headers={"Content-Type": "application/json", "User-Agent": "EVMContractInspector/1.0"})
-    if timeout <= 0:
-        raise ValueError("timeout must be greater than zero")
     with request.urlopen(req, timeout=timeout) as resp:
         body = json.loads(resp.read().decode())
-    if not isinstance(body, dict) or body.get("jsonrpc") != "2.0" or body.get("id") != 1:
+    if (
+        not isinstance(body, dict)
+        or body.get("jsonrpc") != "2.0"
+        or type(body.get("id")) is not int
+        or body.get("id") != 1
+    ):
         raise RuntimeError("Invalid JSON-RPC response envelope")
     if body.get("error") is not None:
-        raise RuntimeError(f"JSON-RPC error: {body['error']}")
+        error = body["error"]
+        if not isinstance(error, dict) or isinstance(error.get("code"), bool) or not isinstance(error.get("code"), int) or not isinstance(error.get("message"), str):
+            raise RuntimeError("Invalid JSON-RPC error object")
+        raise RuntimeError(f"JSON-RPC error: {error}")
     if "result" not in body:
         raise RuntimeError("JSON-RPC response is missing result")
     return body["result"]
