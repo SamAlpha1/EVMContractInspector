@@ -122,7 +122,14 @@ class BytecodeTests(unittest.TestCase):
                 inspect_contract.rpc_call("https://rpc.invalid", "eth_chainId", [], timeout)
 
     def test_rpc_call_rejects_non_http_or_credential_bearing_urls(self):
-        for url in ("file:///tmp/rpc", "https://user:secret@rpc.invalid"):
+        for url in (
+            "file:///tmp/rpc",
+            "https://user:secret@rpc.invalid",
+            "https://rpc.invalid/#fragment",
+            "https://rpc.invalid/path with space",
+            "https://rpc.invalid:0",
+            "https://rpc.invalid:bad",
+        ):
             with self.subTest(url=url), self.assertRaisesRegex(ValueError, "RPC URL"):
                 inspect_contract.rpc_call(url, "eth_chainId", [], 2)
 
