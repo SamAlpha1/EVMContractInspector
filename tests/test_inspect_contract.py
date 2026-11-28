@@ -6,6 +6,28 @@ import inspect_contract
 
 
 class BytecodeTests(unittest.TestCase):
+
+    def test_rpc_error_omits_untrusted_data_and_bounds_message(self):
+        import json
+        from unittest.mock import MagicMock, patch
+        import inspect_contract as target
+
+        secret_payload = "PRIVATE_RPC_DIAGNOSTIC_" + ("x" * 2000)
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {"code": -32000, "message": "  " + ("failure " * 100), "data": secret_payload},
+        }).encode()
+        with patch.object(target.request, "urlopen", return_value=response):
+            with self.assertRaises(RuntimeError) as caught:
+                target.rpc_call("https://rpc.invalid", "eth_chainId", [], 2)
+
+        message = str(caught.exception)
+        self.assertIn("JSON-RPC error -32000:", message)
+        self.assertNotIn(secret_payload, message)
+        self.assertLessEqual(len(message.split(": ", 1)[1]), 512)
+
     def test_decode_empty_and_valid_bytecode(self):
         self.assertEqual(inspect_contract.decode_bytecode("0x"), b"")
         self.assertEqual(inspect_contract.decode_bytecode("0x60016000"), bytes.fromhex("60016000"))
