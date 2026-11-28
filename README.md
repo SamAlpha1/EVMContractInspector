@@ -42,6 +42,21 @@ export RPC_URL="https://ethereum-rpc.publicnode.com"
 python inspect_contract.py --address 0xCONTRACT_ADDRESS
 ```
 
+
+## Pin and verify runtime bytecode
+
+When you already have a trusted runtime-bytecode fingerprint, require the inspected contract to match it:
+
+```bash
+python inspect_contract.py \
+  --rpc https://ethereum-rpc.publicnode.com \
+  --address 0xCONTRACT_ADDRESS \
+  --expected-code-sha256 YOUR_64_CHARACTER_SHA256 \
+  --json
+```
+
+The expected digest is validated before any RPC request. The report includes `expected_bytecode_sha256` and `bytecode_hash_match`; a mismatch returns exit code `5` (a normal inspection returns `0`). This is an integrity comparison against a digest you supply, not proof that the supplied digest is trustworthy or that the contract is safe.
+
 ## Validation
 
 The RPC client validates JSON-RPC response envelopes and rejects malformed bytecode or storage-slot data instead of treating malformed responses as valid inspection results. The test suite runs on Python 3.11, 3.12, and 3.13.
