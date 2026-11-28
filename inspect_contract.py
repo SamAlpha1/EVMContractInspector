@@ -21,11 +21,21 @@ MINIMAL_PROXY_SUFFIX = "5af43d82803e903d91602b57fd5bf3"
 
 
 def rpc_call(url: str, method: str, params: list[Any], timeout: float) -> Any:
+    if not isinstance(url, str) or not url or any(char.isspace() for char in url):
+        raise ValueError("RPC URL must not be empty or contain whitespace")
     parsed_url = parse.urlsplit(url)
     if parsed_url.scheme not in {"http", "https"} or not parsed_url.hostname:
         raise ValueError("RPC URL must be an absolute HTTP(S) URL with a hostname")
     if parsed_url.username is not None or parsed_url.password is not None:
         raise ValueError("RPC URL must not embed credentials; use a provider URL without userinfo")
+    if parsed_url.fragment:
+        raise ValueError("RPC URL must not contain a fragment")
+    try:
+        port = parsed_url.port
+    except ValueError as exc:
+        raise ValueError("RPC URL contains an invalid port") from exc
+    if port == 0:
+        raise ValueError("RPC URL port must be between 1 and 65535")
     if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be a finite number greater than zero")
     if not isinstance(method, str) or not method or not isinstance(params, list):
