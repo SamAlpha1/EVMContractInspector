@@ -55,8 +55,6 @@ class BytecodeTests(unittest.TestCase):
             inspect_contract.rpc_call("https://rpc.invalid", "eth_chainId", [], 0)
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
     def test_rpc_call_rejects_nonfinite_and_boolean_timeouts(self):
@@ -86,3 +84,7 @@ if __name__ == "__main__":
         with patch.object(inspect_contract.request, "urlopen", return_value=response):
             with self.assertRaisesRegex(RuntimeError, "error object"):
                 inspect_contract.rpc_call("https://rpc.invalid", "eth_chainId", [], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
