@@ -54,8 +54,8 @@ def decode_bytecode(value: str) -> bytes:
     if not isinstance(value, str) or not value.startswith("0x"):
         raise ValueError("eth_getCode must return a 0x-prefixed hex string")
     raw = value[2:]
-    if len(raw) % 2:
-        raise ValueError("eth_getCode returned odd-length bytecode")
+    if re.fullmatch(r"(?:[0-9a-fA-F]{2})*", raw) is None:
+        raise ValueError("eth_getCode returned malformed hexadecimal bytecode")
     try:
         return bytes.fromhex(raw)
     except ValueError as exc:
@@ -110,8 +110,8 @@ def main() -> int:
     if not ADDRESS_RE.fullmatch(args.address):
         raise SystemExit("Invalid EVM address. Expected 0x followed by 40 hex characters.")
 
-    if args.timeout <= 0:
-        raise SystemExit("--timeout must be greater than zero.")
+    if not math.isfinite(args.timeout) or args.timeout <= 0:
+        raise SystemExit("--timeout must be a finite number greater than zero.")
     code = rpc_call(args.rpc, "eth_getCode", [args.address, "latest"], args.timeout)
     code_bytes = decode_bytecode(code)
     block_number = parse_quantity(rpc_call(args.rpc, "eth_blockNumber", [], args.timeout), "eth_blockNumber")
