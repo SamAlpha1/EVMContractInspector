@@ -152,5 +152,60 @@ class BytecodeTests(unittest.TestCase):
                 inspect_contract.rpc_call("https://rpc.invalid", "eth_chainId", [], 2)
 
 
+class BytecodePinningTests(unittest.TestCase):
+    def _run_inspector(self, expected_hash):
+        import hashlib
+        from argparse import Namespace
+        from io import StringIO
+
+        expected = expected_hash
+        args = Namespace(
+            rpc="https://rpc.invalid",
+            address="0x" + "1" * 40,
+            timeout=10,
+            json=True,
+            expected_code_sha256=expected,
+        )
+        with patch.object(inspect_contract, "parse_args", return_value=args):
+            with patch.object(
+                inspect_contract,
+                "rpc_call",
+                side_effect=["0x6001", "0x10", "0x1", "0x" + "0" * 64],
+            ):
+                output = StringIO()
+                with patch("sys.stdout", output):
+                    status = inspect_contract.main()
+        return status, json.loads(output.getvalue()), hashlib.sha256(bytes.fromhex("6001")).hexdigest()
+
+    def test_expected_bytecode_hash_match_passes(self):
+        import hashlib
+        expected = hashlib.sha256(bytes.fromhex("6001")).hexdigest()
+        status, report, actual = self._run_inspector(expected.upper())
+        self.assertEqual(status, 0)
+        self.assertEqual(actual, expected)
+        self.assertTrue(report["bytecode_hash_match"])
+        self.assertEqual(report["expected_bytecode_sha256"], expected)
+
+    def test_expected_bytecode_hash_mismatch_returns_dedicated_exit_code(self):
+        status, report, _ = self._run_inspector("0" * 64)
+        self.assertEqual(status, 5)
+        self.assertFalse(report["bytecode_hash_match"])
+
+    def test_invalid_expected_hash_is_rejected_before_rpc(self):
+        from argparse import Namespace
+        args = Namespace(
+            rpc="https://rpc.invalid",
+            address="0x" + "1" * 40,
+            timeout=10,
+            json=True,
+            expected_code_sha256="not-a-hash",
+        )
+        with patch.object(inspect_contract, "parse_args", return_value=args):
+            with patch.object(inspect_contract, "rpc_call") as rpc:
+                with self.assertRaisesRegex(SystemExit, "--expected-code-sha256"):
+                    inspect_contract.main()
+        rpc.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
